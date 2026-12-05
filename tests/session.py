@@ -219,7 +219,7 @@ require("default.hypr.toggles")
                 ev('if hl.get_active_special_workspace() then hl.dispatch(hl.dsp.workspace.toggle_special("eq")) end')
                 print('PASS: priority column on a special workspace', flush=True)
                 layouts = state_home / 'omarchy/workspace-layouts'
-                # Newer Omarchy releases cycle tiling, scrolling, and floating themselves.
+                # Newer Omarchy releases cycle their own layout modes.
                 has_modes = subprocess.run(['hyprctl', 'eval', 'assert(o.workspace_mode)'], env=env,
                                            text=True, capture_output=True).stdout.strip() == 'ok'
                 modes = Modes(ctl, ev, env, notifications, layouts)
