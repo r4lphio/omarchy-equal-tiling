@@ -1,5 +1,36 @@
 # Validation
 
+## Cycle order and offline build in 0.4.1
+
+Validated on 2026-12-04 on one machine: Hyprland 0.57.2 with Omarchy
+4.6.0 (edge, commit 851c554). This Omarchy cycles tiling, floating, scrolling.
+The other machine type, with the older tiling, scrolling, floating order, was
+not tested on hardware in this round.
+
+- Before the fix, on the real desktop, Super+L went from floating back to equal
+  tiling and never reached scrolling.
+- Ran `python3 tests/session.py` in a disposable nested compositor. All 19
+  checks passed. Super+L stepped from equal tiling to dwindle, floating,
+  scrolling, and back to equal tiling. Super+Alt+L went the other way. The
+  test now reads the order from the installed Omarchy command, the same way the
+  plugin does.
+- Ran the plugin's Lua parse and the test's order helper against the old
+  toggle script (Omarchy commit 48138d9) and the new one. Both gave the right
+  last mode: floating for the old order, scrolling for the new one. A script
+  without the expected case block falls back to floating.
+- The session test used Omarchy's Super+P to toggle pseudotile. Omarchy removed
+  that binding, so the test now dispatches pseudotile directly.
+- Ran `tests/test_download.py`, `tests/test_service.py`,
+  `tests/test_install.py`, and `tests/test_prerequisites.py`. All 34 tests
+  passed. The three new tests failed on the 0.4.0 code: a download from a port
+  with no listener raises `DownloadUnavailable` with curl exit 7, a build that
+  cannot reach the download host starts again, and a disable ends the wait
+  between attempts at once.
+- The live failure that led to the retry: after an Omarchy update changed the
+  Hyprland headers, the service rebuilt at login, curl failed with exit 6
+  (could not resolve host), and equal tiling stayed off until a disable and
+  enable.
+
 ## Layout cycle with equal tiling in 0.4.0
 
 Validated on 2026-11-21 on two machines: Hyprland 0.56.2 with Omarchy 4.5.0,

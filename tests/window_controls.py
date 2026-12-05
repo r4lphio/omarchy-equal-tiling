@@ -52,9 +52,10 @@ def check_controls(ctl, ev, windows, focus, open_window):
         assert visible('Aspect')['size'] == square['size']
         ev('hl.config({layout={single_window_aspect_ratio={0,0}}})')
         assert visible('Aspect')['size'] == full['size']
-        key('SUPER + P')
+        # Omarchy no longer binds a pseudotile key, so dispatch it directly.
+        ev('hl.dispatch(hl.dsp.window.pseudo())')
         assert visible('Aspect')['size'] != full['size']
-        key('SUPER + P')
+        ev('hl.dispatch(hl.dsp.window.pseudo())')
         assert visible('Aspect')['size'] == full['size']
         print('PASS: single-window ratios, tolerance, fullscreen, second window, and pseudotile', flush=True)
 

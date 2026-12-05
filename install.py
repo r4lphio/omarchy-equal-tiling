@@ -33,6 +33,9 @@ HY3_SOURCES = {
 ARCHIVE_MAX_BYTES = 8 * 1024 * 1024
 DOWNLOAD_CONNECT_SECONDS = 15
 DOWNLOAD_SECONDS = 120
+# curl exit codes for a host it could not reach: no DNS, no connection, or no
+# answer in time. At login the network is often not up yet.
+UNREACHABLE_CURL_CODES = {6, 7, 28}
 BUILD_TOOLS = {"python3": "python", "curl": "curl", "tar": "tar", "gzip": "gzip",
                "patch": "patch", "cmake": "cmake", "ninja": "ninja",
                "pkg-config": "pkgconf", "cc": "gcc", "c++": "gcc"}
@@ -196,6 +199,10 @@ def check_prerequisites():
                          + "\nSee README.md#requirements for the dependency command, then run --check again.")
 
 
+class DownloadUnavailable(subprocess.CalledProcessError):
+    """curl could not reach the download host. A later attempt can succeed."""
+
+
 def download_archive(archive, env, source):
     """Bound curl's transfer before verifying the archive in constant memory."""
     check_curl(env, archive.parent)
@@ -218,6 +225,11 @@ def download_archive(archive, env, source):
                 digest.update(chunk)
         if digest.hexdigest() != source["sha256"]:
             raise ValueError("hy3 download checksum mismatch; nothing was built or installed.")
+    except subprocess.CalledProcessError as error:
+        archive.unlink(missing_ok=True)
+        if error.returncode in UNREACHABLE_CURL_CODES:
+            raise DownloadUnavailable(error.returncode, error.cmd, error.output, error.stderr) from error
+        raise
     except (OSError, ValueError, subprocess.SubprocessError):
         archive.unlink(missing_ok=True)
         raise

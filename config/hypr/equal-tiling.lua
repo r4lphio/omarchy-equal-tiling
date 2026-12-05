@@ -25,7 +25,7 @@ if not hy3.move_cosmic then return end
 hl.config({ plugin = { hy3 = { group_inset = 0 } } })
 
 -- Newer Omarchy releases cycle a workspace through layout modes of their own:
--- tiling ("dwindle"), scrolling, and floating.
+-- tiling ("dwindle"), floating, and scrolling. The order depends on the release.
 local workspace_modes = pcall(require, "default.hypr.workspace-modes") and o.workspace_mode ~= nil
 local layouts = state_home .. "/omarchy/workspace-layouts"
 local function saved_default()
@@ -144,15 +144,35 @@ end)
 -- commands do not know equal tiling. They treat an unknown name as a tiled
 -- layout and step from it to their first mode.
 if workspace_modes then
-  -- The two ends of Omarchy's cycle. Its command cannot say which mode comes
-  -- next without changing to it, so these two names are the only ones copied.
-  local FIRST, LAST = "dwindle", "floating"
+  local TOGGLE = "omarchy-hyprland-workspace-layout-toggle"
+
+  -- The last mode of Omarchy's forward cycle. Releases differ: dwindle,
+  -- scrolling, floating before Omarchy commit 70858c1, then dwindle, floating,
+  -- scrolling. Its command cannot say which mode comes next without changing to
+  -- it, but in every release its back step from dwindle goes to the last mode.
+  -- Read that step from the installed command. Fall back to the older order.
+  local function omarchy_last_mode()
+    local dirs = { (os.getenv("OMARCHY_PATH") or "") .. "/bin" }
+    for dir in (os.getenv("PATH") or ""):gmatch("[^:]+") do table.insert(dirs, dir) end
+    for _, dir in ipairs(dirs) do
+      local file = io.open(dir .. "/" .. TOGGLE, "r")
+      if file then
+        local script = file:read("*a")
+        file:close()
+        local back = script:match('"back" %]%]; then(.-)esac')
+        return back and back:match("dwindle%) NEW_MODE=(%a+)") or "floating"
+      end
+    end
+    return "floating"
+  end
+
+  -- The two ends of Omarchy's cycle.
+  local FIRST, LAST = "dwindle", omarchy_last_mode()
   -- The saved name of equal tiling. Omarchy's commands read saved names made
   -- of letters only, so "hy3" cannot be saved. Without this module the name is
   -- unknown to Hyprland too, which then tiles the workspace with dwindle.
   local EQUAL = "equal"
   local SAVED = 'o.workspace_mode({ workspace = "%s", mode = "%s" })\n'
-  local TOGGLE = "omarchy-hyprland-workspace-layout-toggle"
   -- One notification that replaces the last one, and a refresh of the bar
   -- and the dock, as Omarchy's command does for its own modes.
   local ANNOUNCE = 'state="${XDG_STATE_HOME:-$HOME/.local/state}/omarchy/workspace-layout-notification"; '

@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tempfile
 import time
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -156,6 +157,38 @@ with install.build_lock():
                 if process.poll() is None:
                     process.kill()
                 process.communicate(timeout=5)
+
+
+
+class BuildRetryTest(unittest.TestCase):
+    """A build that cannot reach the hy3 download is tried again while enabled."""
+
+    def build(self, returncodes, retry_seconds, enabled):
+        codes = iter(returncodes)
+        started = []
+
+        def popen(command, **_kwargs):
+            started.append(command)
+            code = next(codes)
+            return SimpleNamespace(pid=0, returncode=code, poll=lambda: code)
+
+        with ExitStack() as stack:
+            stack.enter_context(patch.object(service.subprocess, "Popen", side_effect=popen))
+            stack.enter_context(patch.object(service, "enabled", side_effect=enabled))
+            stack.enter_context(patch.object(service, "STOP", False))
+            stack.enter_context(patch.object(service, "RETRY_SECONDS", retry_seconds))
+            with redirect_stdout(io.StringIO()):
+                return service.build_while_enabled(), len(started)
+
+    def test_unreachable_download_builds_again(self):
+        unreachable = service.BUILD_UNREACHABLE
+        self.assertEqual(self.build([unreachable, unreachable, 0], (0,), lambda: True), (True, 3))
+
+    def test_disable_ends_the_wait_between_attempts(self):
+        started = time.monotonic()
+        result = self.build([service.BUILD_UNREACHABLE], (60,), lambda: False)
+        self.assertEqual(result, (False, 1))
+        self.assertLess(time.monotonic() - started, 5)
 
 
 if __name__ == "__main__":

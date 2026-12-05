@@ -1,5 +1,8 @@
 """Exercise the layout cycle with equal tiling inside session.py's isolated compositor."""
 import json
+from pathlib import Path
+import re
+import shutil
 import subprocess
 import time
 
@@ -8,8 +11,18 @@ MESSAGES = {'dwindle': 'layout.workspaceTiling', 'scrolling': 'layout.workspaceS
 # Hyprland's name for the equal tiling layout. Omarchy's commands print it for a
 # workspace with no saved mode, and "equal" for a saved equal tiling mode.
 EQUAL = 'hy3'
-FORWARD = ('dwindle', 'scrolling', 'floating', EQUAL)
-BACK = ('floating', 'scrolling', 'dwindle', EQUAL)
+
+
+def omarchy_order(env):
+    """Omarchy's own modes in its forward order, read from the installed command.
+
+    Releases differ: dwindle, scrolling, floating, and later dwindle, floating,
+    scrolling. The command's back step from dwindle goes to the last mode.
+    """
+    script = Path(shutil.which('omarchy-hyprland-workspace-layout-toggle', path=env['PATH'])).read_text()
+    last = re.search(r'dwindle\) NEW_MODE=(\w+)', script.split('"back" ]]; then', 1)[1]).group(1)
+    middle, = {'scrolling', 'floating'} - {last}
+    return ('dwindle', middle, last)
 
 
 class Modes:
@@ -92,7 +105,9 @@ def check_modes(modes, ctl, ev, windows, focus, open_window):
                 and len({tuple(ws[label]['at']) for label in tiles}) == len(tiles))
 
     assert modes.current() == EQUAL and modes.layout() == EQUAL and equal_tiles(), windows()
-    for key, steps in (('SUPER + L', FORWARD), ('SUPER + ALT + L', BACK)):
+    order = omarchy_order(modes.env)
+    forward, back = (*order, EQUAL), (*reversed(order), EQUAL)
+    for key, steps in (('SUPER + L', forward), ('SUPER + ALT + L', back)):
         for mode in steps:
             modes.press(key)
             modes.reached(mode)
@@ -112,7 +127,7 @@ def check_modes(modes, ctl, ev, windows, focus, open_window):
             else:
                 settle(lambda: not any(floating(tiles)), windows)
                 assert f'mode = "{mode}"' in modes.saved(4), modes.saved(4)
-    print('PASS: layout cycle steps through equal tiling, stock dwindle, scrolling, and floating, both ways', flush=True)
+    print(f'PASS: layout cycle steps through equal tiling and {", ".join(order)}, both ways', flush=True)
 
     modes.workspace(5)
     open_window('N1')
@@ -120,11 +135,14 @@ def check_modes(modes, ctl, ev, windows, focus, open_window):
     open_window('N2')
     group = ['N1', 'N2']
     assert len(windows()['N2']['grouped']) == 2, windows()
-    modes.press('SUPER + ALT + L')
-    modes.reached('floating')
+    # Step back to floating, then forward to equal tiling, in Omarchy's order.
+    for mode in back[:back.index('floating') + 1]:
+        modes.press('SUPER + ALT + L')
+        modes.reached(mode)
     settle(lambda: all(floating(group)), windows)
-    modes.press('XF86Display')
-    modes.reached(EQUAL)
+    for mode in forward[forward.index('floating') + 1:]:
+        modes.press('XF86Display')
+        modes.reached(mode)
     settle(lambda: not any(floating(group)), windows)
     assert len(windows()['N2']['grouped']) == 2 and min(windows()['N2']['size']) > 100, windows()
     print('PASS: a native window group floats and tiles again as one group', flush=True)
@@ -162,7 +180,9 @@ def check_modes(modes, ctl, ev, windows, focus, open_window):
     assert ctl('reload') == 'ok'
     modes.workspace(11)
     settle(lambda: modes.layout() == 'scrolling' and modes.current() == 'scrolling', modes.layout)
-    for mode in ('floating', EQUAL, 'dwindle', 'scrolling'):
+    # One full cycle forward from the scrolling default, back to scrolling.
+    start = forward.index('scrolling') + 1
+    for mode in forward[start:] + forward[:start]:
         modes.press('SUPER + L')
         modes.reached(mode)
         saved = modes.saved(11)
@@ -182,7 +202,8 @@ def check_stock_modes(modes, ctl):
         assert modes.layout() == 'dwindle', (number, modes.layout())
     # A saved equal tiling mode is an unknown name to Omarchy. It steps to its first mode.
     modes.workspace(6)
-    for direction, steps in (((), ('dwindle', 'scrolling', 'floating', 'dwindle')), (('back',), ('floating',))):
+    order = omarchy_order(modes.env)
+    for direction, steps in (((), (*order, 'dwindle')), (('back',), (order[-1],))):
         for mode in steps:
             modes.cycle(*direction)
             modes.reached(mode)
