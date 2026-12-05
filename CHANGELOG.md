@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.4.1
+
+- Super+L reaches scrolling again on newer Omarchy. Omarchy changed its layout
+  cycle from tiling, scrolling, floating to tiling, floating, scrolling. The
+  plugin had the old last step built in, so it went from floating back to equal
+  tiling and skipped scrolling. It now reads the last step from the installed
+  Omarchy command, so both orders work.
+- Retry the hy3 download when the network is not up yet. After a Hyprland
+  update the service rebuilds at login, often before the network is up. The
+  download failed and the service stopped until you disabled and enabled the
+  plugin. Now it tries again after 5, 10, 30, and then every 60 seconds while
+  the plugin is enabled.
+
 ## 0.4.0
 
 - Add equal tiling as one more step in Omarchy's workspace layout cycle.

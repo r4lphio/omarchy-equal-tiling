@@ -119,9 +119,10 @@ width of one 4K display. Press Super+Alt+P again to make all tiles equal. In
 any other layout, the shortcut makes all tiles on the workspace equal.
 
 Super+L steps the workspace through its layouts: equal tiling, then Omarchy's
-own layouts in Omarchy's order, then equal tiling again. With today's Omarchy
-that is equal tiling, tiling (dwindle), scrolling, and floating. Super+Alt+L
-goes the other way. The display key goes forward. Omarchy's layouts stay as
+own layouts in Omarchy's order, then equal tiling again. Omarchy releases
+differ. Older ones go equal tiling, tiling (dwindle), scrolling, and floating.
+Newer ones go equal tiling, tiling, floating, and scrolling. The plugin reads
+the order from the installed Omarchy command. Super+Alt+L goes the other way. The display key goes forward. Omarchy's layouts stay as
 Omarchy made them. Its own command makes each step between them, saves the
 layout, and shows its notification. The plugin adds only the step into equal
 tiling, with a notification of its own. On a floating window, the arrow
@@ -167,7 +168,9 @@ log out.
 
 After updating Hyprland, log out and back in. The service rebuilds against the
 installed headers when needed. An update from 0.56 to 0.57 also selects the hy3
-source for the new release. The service refuses to load a build that does not
+source for the new release. If the network is not up yet at login, the service
+tries the download again after 5, 10, 30, and then every 60 seconds, until it
+succeeds or you disable the plugin. The service refuses to load a build that does not
 match the running compositor.
 
 Builds remain under `${XDG_CACHE_HOME:-$HOME/.cache}/omarchy-equal-tiling` for reuse.
