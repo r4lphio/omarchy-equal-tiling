@@ -74,6 +74,7 @@ class DownloadTest(unittest.TestCase):
         self.archive = self.work / "archive.tar.gz"
         self.env = installer.build_environment(self.work)
         self.route = "/valid"
+        self.port = self.server.server_port
         self.transfers = []
         real_run = subprocess.run
 
@@ -83,7 +84,7 @@ class DownloadTest(unittest.TestCase):
                 # Only redirect the endpoint and trust this test's certificate.
                 # All production transfer limits and HTTPS restrictions remain.
                 command = [*command[:-1], "--cacert", str(self.cert),
-                           f"https://127.0.0.1:{self.server.server_port}{self.route}"]
+                           f"https://127.0.0.1:{self.port}{self.route}"]
             return real_run(command, **kwargs)
 
         self.stack.enter_context(patch.object(installer.subprocess, "run", side_effect=local_transfer))
@@ -120,6 +121,14 @@ class DownloadTest(unittest.TestCase):
                 installer.download_archive(self.archive, self.env, self.source)
         self.assertEqual(failure.exception.returncode, 28)
         self.assertLess(time.monotonic() - started, 2)
+        self.assertFalse(self.archive.exists())
+
+    def test_unreachable_host_is_reported_as_unavailable(self):
+        # Nothing listens on port 1, as when the network is not up at login.
+        self.port = 1
+        with self.assertRaises(installer.DownloadUnavailable) as failure:
+            installer.download_archive(self.archive, self.env, self.source)
+        self.assertEqual(failure.exception.returncode, 7)
         self.assertFalse(self.archive.exists())
 
     def test_curl_without_streaming_size_limit_is_rejected_before_download(self):

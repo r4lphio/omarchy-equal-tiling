@@ -18,6 +18,10 @@ PLUGIN_ID = "ralphsmith80.equal-tiling"
 ROOT = Path(__file__).resolve().parent
 WORKER = ["/usr/bin/python3", "-E", "-S", "-B", str(ROOT / "service.py")]
 STOP = False
+# The build exits with EX_TEMPFAIL when it cannot reach the hy3 download yet.
+BUILD_UNREACHABLE = 75
+# Seconds between build attempts while the download host is unreachable.
+RETRY_SECONDS = (5, 10, 30, 60)
 
 
 def xdg(name, fallback):
@@ -87,8 +91,19 @@ def stop_group(process):
         process.wait()
 
 
+def wait_while_enabled(seconds):
+    """Sleep up to seconds. Return False as soon as the plugin is disabled."""
+    deadline = time.monotonic() + seconds
+    while time.monotonic() < deadline:
+        if STOP or not enabled():
+            return False
+        time.sleep(.2)
+    return True
+
+
 def build_while_enabled():
     """Keep compiler work outside the watched checkout; stop it on disable."""
+    attempt = 0
     while True:
         process = subprocess.Popen([*WORKER, "--build"], start_new_session=True)
         try:
@@ -100,6 +115,14 @@ def build_while_enabled():
                 # The build stops on SIGTERM so disable can end it. Any other
                 # SIGTERM came from a broad pkill, so build again.
                 print("The build received SIGTERM while enabled. Building again.", flush=True)
+                continue
+            if process.returncode == BUILD_UNREACHABLE:
+                # At login the network is often not up yet. Try again.
+                delay = RETRY_SECONDS[min(attempt, len(RETRY_SECONDS) - 1)]
+                attempt += 1
+                print(f"Cannot reach the hy3 download yet. Trying again in {delay} s.", flush=True)
+                if not wait_while_enabled(delay):
+                    return False
                 continue
             if process.returncode:
                 raise RuntimeError("The native build failed. Check the service log and build requirements, then disable and enable the plugin to retry.")
@@ -229,7 +252,11 @@ def main():
     args = parser.parse_args()
     if args.build:
         install.BUILD = native_build_dir()
-        install.build_hy3()
+        try:
+            install.build_hy3()
+        except install.DownloadUnavailable as error:
+            print(f"Cannot reach the hy3 download: curl exit {error.returncode}.", flush=True)
+            raise SystemExit(BUILD_UNREACHABLE) from None
         return
     log_dir = xdg("XDG_STATE_HOME", ".local/state") / "omarchy-equal-tiling"
     log_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
