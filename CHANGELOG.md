@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+- Floating windows show one set of titlebar buttons again. When the service
+  restored saved workspace layouts, it ran Omarchy's layout setup a second
+  time, and that setup adds the titlebar buttons. Each floating window then had
+  two sets. The service now skips the buttons when it runs that setup.
+
 ## 0.4.1
 
 - Super+L reaches scrolling again on newer Omarchy. Omarchy changed its layout
