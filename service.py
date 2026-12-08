@@ -138,6 +138,19 @@ def loaded_hy3():
                  if plugin.get("name") == "hy3"), None)
 
 
+# Re-run Omarchy's saved workspace layouts without adding titlebar buttons again.
+RELOAD_LAYOUTS = (
+    'local bars = hl.plugin and hl.plugin.hyprbars; '
+    'local add = bars and bars.add_button; '
+    'if add then bars.add_button = function() end end; '
+    'local ok, err = pcall(function() '
+    'package.loaded["default.hypr.workspace-layouts"] = nil; '
+    'require("default.hypr.workspace-layouts") end); '
+    'if add then bars.add_button = add end; '
+    'assert(ok, err)'
+)
+
+
 def apply_layout(build, load_native):
     commit = (build / "hyprland-commit").read_text().strip()
     if not commit or not os.environ.get("HYPRLAND_INSTANCE_SIGNATURE", "").startswith(commit + "_"):
@@ -154,7 +167,9 @@ def apply_layout(build, load_native):
         raise RuntimeError(result)
     # Saved hy3 workspaces used dwindle during the normal config reload.
     # Now that the plugin is present, restore their actual saved selection.
-    result = ctl("eval", 'package.loaded["default.hypr.workspace-layouts"] = nil; require("default.hypr.workspace-layouts")')
+    # Omarchy's layout setup also adds the titlebar buttons, which the config
+    # load already added, so skip them here or each floating window gets two sets.
+    result = ctl("eval", RELOAD_LAYOUTS)
     if result != "ok":
         raise RuntimeError(result)
 
